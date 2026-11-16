@@ -36,12 +36,14 @@
 
     <!-- Scrims so top cluster + bottom row stay legible over any wallpaper -->
     <View
+        android:id="@+id/top_scrim"
         android:layout_width="match_parent"
         android:layout_height="220dp"
         android:layout_gravity="top"
         android:background="@drawable/top_scrim" />
 
     <View
+        android:id="@+id/bottom_scrim"
         android:layout_width="match_parent"
         android:layout_height="230dp"
         android:layout_gravity="bottom"
@@ -80,37 +82,32 @@
             android:textSize="18sp"
             android:text="" />
 
-        <TextView
-            android:id="@+id/btn_settings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <!-- Round icon buttons: gear (launcher settings) + refresh (cycle wallpaper) -->
+        <ImageView
+            android:id="@+id/btn_launcher_settings"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
             android:layout_alignParentRight="true"
             android:focusable="true"
-            android:background="@drawable/pill_bg"
-            android:paddingLeft="26dp"
-            android:paddingRight="26dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="12dp"
-            android:textColor="@color/text_primary"
-            android:textSize="17sp"
-            android:text="@string/settings" />
+            android:background="@drawable/round_btn_bg"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_gear"
+            android:contentDescription="@string/settings" />
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_wallpaper"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_toLeftOf="@id/btn_settings"
-            android:layout_alignTop="@id/btn_settings"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_toLeftOf="@id/btn_launcher_settings"
+            android:layout_alignTop="@id/btn_launcher_settings"
             android:layout_marginRight="14dp"
             android:focusable="true"
-            android:background="@drawable/pill_bg"
-            android:paddingLeft="26dp"
-            android:paddingRight="26dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="12dp"
-            android:textColor="@color/text_primary"
-            android:textSize="17sp"
-            android:text="@string/wallpaper" />
+            android:background="@drawable/round_btn_bg"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_refresh"
+            android:contentDescription="@string/wallpaper" />
 
         <!-- Bottom scrolling app row. Vertical padding + no clipping gives the
              focus-scale room so tiles aren't cut off top/bottom. -->

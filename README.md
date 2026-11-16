@@ -26,6 +26,13 @@ tv-admin/     Device de-bloat / restore tooling
   listing **or an SMB2/3 share** (via smbj, NTLM auth). Disk-cached, downsampled,
   with crossfade / slide / dissolve / cut transitions and a configurable interval.
 - Live clock/date, top & bottom scrims for legibility over any photo.
+- **Two round icon buttons** (top-right): refresh (short press cycles the
+  wallpaper, long-press opens wallpaper settings) and gear (launcher settings).
+- **Launcher settings panel:** icon size, bar vertical position (scrim follows),
+  and color + opacity for the time, tiles, focus highlight, and scrim — via
+  sliders, a hex box, and preset swatches.
+- **Ambient mode:** after a configurable idle timeout (0 = off) everything hides
+  except a re-centered clock; any key wakes it.
 
 ## Build & install
 

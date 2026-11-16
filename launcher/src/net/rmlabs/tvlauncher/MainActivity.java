@@ -9,8 +9,11 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
-import android.provider.Settings;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -41,9 +44,20 @@ public class MainActivity extends Activity {
     private LinearLayout row;
     private TextView clock;
     private TextView date;
+    private View topScrim, bottomScrim;
+    private View btnWallpaper, btnSettings;
     private WallpaperController wc;
+    private UiConfig uiCfg = new UiConfig();
 
     private final List<AppInfo> apps = new ArrayList<AppInfo>();
+
+    // Ambient mode (hide everything but a re-centered clock after idle)
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean ambient = false;
+    private long ambientTimeoutMs = 0;
+    private final Runnable enterAmbient = new Runnable() {
+        @Override public void run() { enterAmbient(); }
+    };
 
     // Tile reordering ("move mode")
     private View movingTile = null;
@@ -61,6 +75,7 @@ public class MainActivity extends Activity {
     private final BroadcastReceiver configReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context ctx, Intent intent) {
             if (wc != null) wc.reloadConfig();
+            applyUi();
         }
     };
 
@@ -73,23 +88,32 @@ public class MainActivity extends Activity {
         row = (LinearLayout) findViewById(R.id.row);
         clock = (TextView) findViewById(R.id.clock);
         date = (TextView) findViewById(R.id.date);
+        topScrim = findViewById(R.id.top_scrim);
+        bottomScrim = findViewById(R.id.bottom_scrim);
+        btnWallpaper = findViewById(R.id.btn_wallpaper);
+        btnSettings = findViewById(R.id.btn_launcher_settings);
 
         wc = new WallpaperController(this,
                 findViewById(R.id.wp_gradient),
                 (ImageView) findViewById(R.id.wp_a),
                 (ImageView) findViewById(R.id.wp_b));
 
-        findViewById(R.id.btn_settings).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openSettings(); }
+        // Gear -> launcher settings panel.
+        btnSettings.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, LauncherSettingsActivity.class));
+            }
         });
-        // Short press cycles the wallpaper; long-press opens the settings form
+        // Refresh -> cycle wallpaper now; long-press opens wallpaper settings
         // (handled in dispatchKeyEvent so it's reliable on TV remotes).
-        findViewById(R.id.btn_wallpaper).setOnClickListener(new View.OnClickListener() {
+        btnWallpaper.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { if (wc != null) wc.manualNext(); }
         });
 
+        uiCfg = UiConfig.load(this);
         loadApps();
         updateClock();
+        applyUi();
     }
 
     @Override
@@ -101,9 +125,12 @@ public class MainActivity extends Activity {
         f.addAction(Intent.ACTION_TIME_CHANGED);
         registerReceiver(timeReceiver, f);
         registerConfigReceiver();
+        uiCfg = UiConfig.load(this);
         updateClock();
         loadApps();                 // pick up newly installed / enabled apps
         if (wc != null) wc.start(); // (re)start wallpaper + apply any config change
+        applyUi();
+        exitAmbient();              // always start awake
         focusFirstTile();           // land focus cleanly on the row
     }
 
@@ -113,6 +140,7 @@ public class MainActivity extends Activity {
         try { unregisterReceiver(timeReceiver); } catch (IllegalArgumentException ignored) {}
         try { unregisterReceiver(configReceiver); } catch (IllegalArgumentException ignored) {}
         if (wc != null) wc.stop();
+        ui.removeCallbacks(enterAmbient);
     }
 
     private void registerConfigReceiver() {
@@ -132,6 +160,12 @@ public class MainActivity extends Activity {
         final int act = event.getAction();
         final boolean center = (kc == KeyEvent.KEYCODE_DPAD_CENTER
                 || kc == KeyEvent.KEYCODE_ENTER || kc == KeyEvent.KEYCODE_NUMPAD_ENTER);
+
+        // Ambient mode: the first key press just wakes the UI.
+        if (act == KeyEvent.ACTION_DOWN) {
+            if (ambient) { exitAmbient(); return true; }
+            resetAmbientTimer();
+        }
 
         if (movingTile != null) {
             // Modal: capture all input until the tile is placed.
@@ -246,15 +280,107 @@ public class MainActivity extends Activity {
         date.setText(dateFmt.format(now));
     }
 
-    // ----------------------------------------------------------------- apps
+    // ----------------------------------------------------------- appearance
 
-    private void openSettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
-            toast("Can't open Settings");
+    /** Apply the saved UiConfig to colors, tile size, scrims, bar position,
+     *  and the ambient timeout. */
+    private void applyUi() {
+        if (uiCfg == null) uiCfg = UiConfig.load(this);
+        int t = uiCfg.timeArgb();
+        clock.setTextColor(t);
+        date.setTextColor(t);
+        buildRow();          // re-apply tile size + tile/highlight colors
+        applyScrims();
+        scroller.post(new Runnable() { @Override public void run() { positionBar(); } });
+        ambientTimeoutMs = uiCfg.ambientSec * 1000L;
+        resetAmbientTimer();
+    }
+
+    private void applyScrims() {
+        int s = uiCfg.scrimArgb();
+        int clear = uiCfg.scrimColor & 0xFFFFFF;   // same hue, 0 alpha
+        bottomScrim.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{ clear, s }));
+        topScrim.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{ s, clear }));
+    }
+
+    /** Slide the bar up per barPos; the bottom scrim grows to stay behind it. */
+    private void positionBar() {
+        View content = (View) scroller.getParent();
+        int rootH = content.getHeight();
+        int naturalTop = scroller.getTop();
+        int maxTravel = Math.max(0, naturalTop - dp(150));
+        int travel = maxTravel * uiCfg.barPos / 100;
+        scroller.setTranslationY(-travel);
+
+        int scrimTop = naturalTop - travel - dp(24);
+        int scrimH = Math.max(dp(120), rootH - scrimTop);
+        android.view.ViewGroup.LayoutParams lp = bottomScrim.getLayoutParams();
+        lp.height = scrimH;
+        bottomScrim.setLayoutParams(lp);
+    }
+
+    /** Per-tile background built from the configured tile + highlight colors. */
+    private StateListDrawable makeTileBg() {
+        float r = dp(14);
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(uiCfg.tileArgb());
+        normal.setCornerRadius(r);
+        GradientDrawable focused = new GradientDrawable();
+        focused.setColor(uiCfg.hlArgb());
+        focused.setCornerRadius(r);
+        focused.setStroke(dp(2), 0xFF000000 | uiCfg.hlColor);
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{ android.R.attr.state_focused }, focused);
+        sld.addState(new int[]{}, normal);
+        return sld;
+    }
+
+    // ------------------------------------------------------------- ambient
+
+    private void resetAmbientTimer() {
+        ui.removeCallbacks(enterAmbient);
+        if (!ambient && ambientTimeoutMs > 0) ui.postDelayed(enterAmbient, ambientTimeoutMs);
+    }
+
+    private void enterAmbient() {
+        if (ambient) return;
+        ambient = true;
+        fade(scroller, false); fade(btnWallpaper, false); fade(btnSettings, false);
+        fade(bottomScrim, false); fade(topScrim, false); fade(date, false);
+        View content = (View) clock.getParent();
+        float cx = content.getWidth() / 2f - (clock.getLeft() + clock.getWidth() / 2f);
+        float cy = content.getHeight() / 2f - (clock.getTop() + clock.getHeight() / 2f);
+        clock.animate().translationX(cx).translationY(cy).scaleX(1.4f).scaleY(1.4f)
+                .setDuration(700).start();
+    }
+
+    private void exitAmbient() {
+        ui.removeCallbacks(enterAmbient);
+        if (ambient) {
+            ambient = false;
+            fade(scroller, true); fade(btnWallpaper, true); fade(btnSettings, true);
+            fade(bottomScrim, true); fade(topScrim, true); fade(date, true);
+            clock.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
+                    .setDuration(320).start();
+        }
+        resetAmbientTimer();
+    }
+
+    private void fade(final View v, boolean in) {
+        if (v == null) return;
+        if (in) {
+            v.setVisibility(View.VISIBLE);
+            v.animate().alpha(1f).setDuration(260).start();
+        } else {
+            v.animate().alpha(0f).setDuration(420).withEndAction(new Runnable() {
+                @Override public void run() { v.setVisibility(View.INVISIBLE); }
+            }).start();
         }
     }
+
+    // ----------------------------------------------------------------- apps
 
     private void launch(AppInfo app) {
         PackageManager pm = getPackageManager();
@@ -316,15 +442,22 @@ public class MainActivity extends Activity {
         LayoutInflater inflater = LayoutInflater.from(this);
         int margin = dp(9);
 
+        int tileW = dp(uiCfg.tileWidthDp);
+        int iconSize = Math.round(tileW * 0.48f);
+
         for (final AppInfo app : apps) {
             View tile = inflater.inflate(R.layout.item_app, row, false);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) tile.getLayoutParams();
+            lp.width = tileW;
             lp.leftMargin = margin;
             lp.rightMargin = margin;
             tile.setLayoutParams(lp);
+            tile.setBackground(makeTileBg());
 
             ImageView icon = (ImageView) tile.findViewById(R.id.icon);
             TextView label = (TextView) tile.findViewById(R.id.label);
+            icon.getLayoutParams().width = iconSize;
+            icon.getLayoutParams().height = iconSize;
             if (app.icon != null) icon.setImageDrawable(app.icon);
             else icon.setImageResource(R.drawable.ic_app_default);
             label.setText(app.label);

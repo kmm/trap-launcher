@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="net.rmlabs.tvlauncher"
     android:versionCode="14"
-    android:versionName="2.3">
+    android:versionName="2.4">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
 
@@ -48,6 +48,12 @@
 
         <activity
             android:name=".WallpaperSettingsActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".LauncherSettingsActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:screenOrientation="landscape" />
