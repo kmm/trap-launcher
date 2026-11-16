@@ -23,8 +23,8 @@ tv-admin/     Device de-bloat / restore tooling
 - Single horizontal, scrolling row of all launchable apps — no feeds, no ads.
 - **Reorder:** long-press OK on a tile → move mode → ◀▶ → OK/BACK to place. Order persists.
 - **Cycling wallpapers:** built-in gradients, or photos from an HTTP(S) directory
-  listing. Disk-cached, downsampled, with crossfade / slide / dissolve / cut
-  transitions and a configurable interval. (SMB source is scaffolded, not yet wired.)
+  listing **or an SMB2/3 share** (via smbj, NTLM auth). Disk-cached, downsampled,
+  with crossfade / slide / dissolve / cut transitions and a configurable interval.
 - Live clock/date, top & bottom scrims for legibility over any photo.
 
 ## Build & install
@@ -36,10 +36,15 @@ defaults in `build.sh`.
 
 ```sh
 cd launcher
+bash fetch-deps.sh                  # downloads smbj + deps into libs/ (first time)
 bash build.sh                       # -> .build/out/TrapLauncher.apk
 adb connect <tv-ip>:5555
 adb -s <tv-ip>:5555 install -r -g .build/out/TrapLauncher.apk
 ```
+
+> The APK is signed with `launcher/.build/debug.keystore` (auto-generated on
+> first build). Keep that keystore to allow in-place `install -r` updates; a
+> different key forces an uninstall/reinstall.
 
 ### Make it the default home (OEM build ignores ROLE_HOME for 3rd-party apps)
 
@@ -64,7 +69,21 @@ adb shell am broadcast -n net.rmlabs.tvlauncher/.ConfigReceiver \
   --ei interval 30 --es transition crossfade --ez shuffle true
 ```
 
-Transitions: `crossfade` · `slide` · `dissolve` · `cut`.
+For an SMB share:
+
+```sh
+adb shell am broadcast -n net.rmlabs.tvlauncher/.ConfigReceiver \
+  -a net.rmlabs.tvlauncher.SET_CONFIG \
+  --ez enabled true --es source smb \
+  --es smb_host 10.0.0.20 --es smb_share Photos --es smb_path "wallpapers" \
+  --es smb_user myuser --es smb_pass mypass \
+  --ei interval 30 --es transition dissolve
+```
+
+Transitions: `crossfade` · `slide` · `dissolve` · `cut`. (Leave `smb_user`
+empty for guest access. When setting an empty path over adb, prefer the
+on-screen form or pass `--es smb_path "/"` — an empty `""` can be mis-parsed by
+the shell.)
 
 ## Restore the TV to stock
 

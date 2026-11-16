@@ -26,6 +26,14 @@ for f in "$BT/aapt2" "$D8BT/d8" "$BT/apksigner" "$BT/zipalign" "$ANDROID_JAR"; d
     [ -e "$f" ] || { echo "ERROR: missing SDK component: $f"; exit 1; }
 done
 
+# Third-party libraries (smbj + deps). Fetch with ./fetch-deps.sh if missing.
+LIBS="$HERE/libs"
+JARS=""
+if [ -d "$LIBS" ]; then
+    JARS=$(find "$LIBS" -name '*.jar' | tr '\n' ':'); JARS="${JARS%:}"
+fi
+[ -n "$JARS" ] || { echo "ERROR: no jars in libs/ — run ./fetch-deps.sh"; exit 1; }
+
 # --- paths -----------------------------------------------------------------
 OUT="$HERE/.build/out"
 GEN="$HERE/.build/gen"
@@ -45,11 +53,12 @@ echo "== [2/7] aapt2 link =="
 
 echo "== [3/7] javac =="
 JAVAS=$(find "$HERE/src" "$GEN" -name '*.java')
-javac --release 17 -cp "$ANDROID_JAR" -d "$OBJ" $JAVAS
+javac --release 17 -cp "$ANDROID_JAR:$JARS" -d "$OBJ" $JAVAS
 
-echo "== [4/7] d8 -> dex =="
+echo "== [4/7] d8 -> dex (app classes + libraries; multidex as needed) =="
 CLASSES=$(find "$OBJ" -name '*.class')
-"$D8BT/d8" --min-api 21 --lib "$ANDROID_JAR" --output "$OUT" $CLASSES
+"$D8BT/d8" --min-api 21 --lib "$ANDROID_JAR" --output "$OUT" \
+    $CLASSES $(echo "$JARS" | tr ':' ' ')
 
 echo "== [5/7] package dex into apk =="
 cp "$OUT/base.apk" "$OUT/unsigned.apk"

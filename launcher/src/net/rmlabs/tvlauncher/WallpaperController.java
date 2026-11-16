@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.View;
 import android.widget.ImageView;
 
@@ -125,7 +126,10 @@ public class WallpaperController {
                 try {
                     WpSource src = makeSource(c);
                     found = src.list();
-                } catch (Throwable t) { /* network/share error -> fall back */ }
+                    Log.i("TrapWp", "list() ok: " + found.size() + " images from " + c.source);
+                } catch (Throwable t) {
+                    Log.w("TrapWp", "list() failed for " + c.source + ": " + t, t);
+                }
 
                 final List<String> result = found;
                 main.post(new Runnable() {
@@ -274,6 +278,7 @@ public class WallpaperController {
             in.close(); in = null;
             return tmp.renameTo(dst);
         } catch (Throwable t) {
+            Log.w("TrapWp", "download failed " + ref + ": " + t);
             return false;
         } finally {
             if (in != null)  try { in.close(); } catch (Exception ignored) {}

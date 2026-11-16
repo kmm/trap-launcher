@@ -4,6 +4,9 @@ launcher/.build/
 *.dex
 *.class
 
+# Third-party jars (fetch with launcher/fetch-deps.sh)
+launcher/libs/
+
 # Signing keys (never commit)
 *.keystore
 *.jks
