@@ -21,7 +21,10 @@ tv-admin/     Device de-bloat / restore tooling
 ## Launcher features
 
 - Single horizontal, scrolling row of all launchable apps — no feeds, no ads.
-- **Reorder:** long-press OK on a tile → move mode → ◀▶ → OK/BACK to place. Order persists.
+- **Reorder & hide:** long-press OK on a tile → move mode (shows all apps,
+  hidden ones dimmed with an eye-off badge). ◀▶ moves the held tile, ▲ hides/shows
+  it, OK drops it to free-navigate (▲ toggles the highlighted one), BACK commits.
+  Order and hidden set persist; hidden apps collapse out of the row.
 - **Cycling wallpapers:** built-in gradients, or photos from an HTTP(S) directory
   listing **or an SMB2/3 share** (via smbj, NTLM auth). Disk-cached, downsampled,
   with crossfade / slide / dissolve / cut transitions and a configurable interval.

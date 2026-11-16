@@ -59,10 +59,13 @@ public class MainActivity extends Activity {
         @Override public void run() { enterAmbient(); }
     };
 
-    // Tile reordering ("move mode")
-    private View movingTile = null;
-    private boolean armedCommit = false;   // require a fresh OK press to place
+    // Tile reordering / hiding ("move mode")
+    private View movingTile = null;        // the active tile (carried or selected)
+    private boolean carrying = false;      // true = reorder, false = navigate/select
+    private boolean armedOk = false;       // require a fresh OK press (not the entry long-press)
+    private final java.util.Set<String> hidden = new java.util.HashSet<String>();
     private static final String PREF_ORDER = "order";
+    private static final String PREF_HIDDEN = "hidden";
 
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("h:mm a", Locale.getDefault());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, MMM d", Locale.getDefault());
@@ -168,15 +171,16 @@ public class MainActivity extends Activity {
         }
 
         if (movingTile != null) {
-            // Modal: capture all input until the tile is placed.
+            // Modal: capture all input until done.
             if (act == KeyEvent.ACTION_DOWN) {
-                if (kc == KeyEvent.KEYCODE_DPAD_LEFT)  { moveTile(-1); return true; }
-                if (kc == KeyEvent.KEYCODE_DPAD_RIGHT) { moveTile(+1); return true; }
+                if (kc == KeyEvent.KEYCODE_DPAD_UP)    { toggleHidden(movingTile); return true; }
+                if (kc == KeyEvent.KEYCODE_DPAD_LEFT)  { if (carrying) moveTile(-1); else selectAdjacent(-1); return true; }
+                if (kc == KeyEvent.KEYCODE_DPAD_RIGHT) { if (carrying) moveTile(+1); else selectAdjacent(+1); return true; }
                 if (kc == KeyEvent.KEYCODE_BACK)       { commitMove(); return true; }
-                if (center && armedCommit)             { commitMove(); return true; }
+                if (center && armedOk) { if (carrying) drop(); else grab(); return true; }
                 return true; // swallow repeats of the entry long-press, etc.
             }
-            if (act == KeyEvent.ACTION_UP && center) armedCommit = true;
+            if (act == KeyEvent.ACTION_UP && center) armedOk = true;
             return true;
         }
 
@@ -207,16 +211,18 @@ public class MainActivity extends Activity {
         return super.onKeyDown(keyCode, event);
     }
 
-    // ------------------------------------------------------------ reorder
+    // ---------------------------------------------------- reorder / hiding
 
     private void enterMoveMode(View tile) {
         movingTile = tile;
-        armedCommit = false;   // ignore the entry long-press's own repeats/release
-        tile.animate().scaleX(1.18f).scaleY(1.18f).setDuration(140).start();
-        tile.setElevation(dp(12));
-        toast("Move: ◀ ▶ to reposition, OK to place");
+        carrying = true;
+        armedOk = false;        // ignore the entry long-press's own repeats/release
+        revealAll();            // show hidden apps (dimmed) so they can be toggled
+        lift(tile, true);
+        toast("◀▶ move · ▲ hide/show · OK grab/drop · BACK done");
     }
 
+    /** Carry state: move the active tile between positions. */
     private void moveTile(int dir) {
         if (movingTile == null) return;
         int idx = row.indexOfChild(movingTile);
@@ -229,16 +235,80 @@ public class MainActivity extends Activity {
         ensureVisible(movingTile);
     }
 
+    /** Select state: move the highlight across all tiles (incl. hidden). */
+    private void selectAdjacent(int dir) {
+        if (movingTile == null) return;
+        int idx = row.indexOfChild(movingTile);
+        int target = idx + dir;
+        if (target < 0 || target >= row.getChildCount()) return;
+        movingTile = row.getChildAt(target);
+        movingTile.requestFocus();
+        ensureVisible(movingTile);
+    }
+
+    private void grab() { carrying = true;  lift(movingTile, true); }
+    private void drop() { carrying = false; lift(movingTile, false); }
+
+    private void lift(View t, boolean up) {
+        if (t == null) return;
+        float s = up ? 1.18f : 1.12f;
+        t.animate().scaleX(s).scaleY(s).setDuration(140).start();
+        t.setElevation(up ? dp(12) : 0f);
+    }
+
+    private void toggleHidden(View tile) {
+        if (tile == null) return;
+        Object tag = tile.getTag();
+        if (!(tag instanceof AppInfo)) return;
+        String pkg = ((AppInfo) tag).packageName;
+        if (hidden.contains(pkg)) hidden.remove(pkg);
+        else hidden.add(pkg);
+        applyHiddenLook(tile);
+    }
+
     private void commitMove() {
         if (movingTile == null) return;
-        View t = movingTile;
-        boolean focused = t.hasFocus();
-        t.animate().scaleX(focused ? 1.12f : 1.0f).scaleY(focused ? 1.12f : 1.0f)
-                .setDuration(140).start();
-        t.setElevation(0f);
+        movingTile.setElevation(0f);
+        movingTile.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
         movingTile = null;
+        carrying = false;
         saveOrder();
-        toast("Order saved");
+        saveHidden();
+        hideHidden();        // collapse hidden apps back out of the row
+        focusFirstTile();
+        toast("Saved");
+    }
+
+    // -- visibility helpers --
+
+    /** In move mode: reveal every tile; hidden ones shown dimmed with a badge. */
+    private void revealAll() {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View t = row.getChildAt(i);
+            t.setVisibility(View.VISIBLE);
+            applyHiddenLook(t);
+        }
+    }
+
+    /** Normal mode: hidden apps are removed from the row. */
+    private void hideHidden() {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View t = row.getChildAt(i);
+            Object tag = t.getTag();
+            boolean h = (tag instanceof AppInfo) && hidden.contains(((AppInfo) tag).packageName);
+            t.setAlpha(1f);
+            View badge = t.findViewById(R.id.hidden_badge);
+            if (badge != null) badge.setVisibility(View.GONE);
+            t.setVisibility(h ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    private void applyHiddenLook(View t) {
+        Object tag = t.getTag();
+        boolean h = (tag instanceof AppInfo) && hidden.contains(((AppInfo) tag).packageName);
+        t.setAlpha(h ? 0.4f : 1f);
+        View badge = t.findViewById(R.id.hidden_badge);
+        if (badge != null) badge.setVisibility(h ? View.VISIBLE : View.GONE);
     }
 
     private void saveOrder() {
@@ -248,6 +318,21 @@ public class MainActivity extends Activity {
             sb.append(a.packageName);
         }
         getPreferences(MODE_PRIVATE).edit().putString(PREF_ORDER, sb.toString()).apply();
+    }
+
+    private void saveHidden() {
+        StringBuilder sb = new StringBuilder();
+        for (String p : hidden) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(p);
+        }
+        getPreferences(MODE_PRIVATE).edit().putString(PREF_HIDDEN, sb.toString()).apply();
+    }
+
+    private void loadHidden() {
+        hidden.clear();
+        String s = getPreferences(MODE_PRIVATE).getString(PREF_HIDDEN, "");
+        for (String p : s.split(",")) if (!p.isEmpty()) hidden.add(p);
     }
 
     /** Reorder the app list in-place to match the saved order; unknown apps keep
@@ -399,6 +484,7 @@ public class MainActivity extends Activity {
 
     /** Collect launchable apps (TV entries first, phone launchers as fallback). */
     private void loadApps() {
+        loadHidden();
         PackageManager pm = getPackageManager();
         Map<String, AppInfo> byPackage = new LinkedHashMap<String, AppInfo>();
         String self = getPackageName();
@@ -447,12 +533,15 @@ public class MainActivity extends Activity {
 
         for (final AppInfo app : apps) {
             View tile = inflater.inflate(R.layout.item_app, row, false);
+            tile.setTag(app);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) tile.getLayoutParams();
             lp.width = tileW;
             lp.leftMargin = margin;
             lp.rightMargin = margin;
             tile.setLayoutParams(lp);
             tile.setBackground(makeTileBg());
+            // Hidden apps are present but collapsed out of the row (revealed in move mode).
+            if (hidden.contains(app.packageName)) tile.setVisibility(View.GONE);
 
             ImageView icon = (ImageView) tile.findViewById(R.id.icon);
             TextView label = (TextView) tile.findViewById(R.id.label);
@@ -493,11 +582,15 @@ public class MainActivity extends Activity {
     }
 
     private void focusFirstTile() {
-        if (row != null && row.getChildCount() > 0) {
-            final View first = row.getChildAt(0);
-            first.post(new Runnable() {
-                @Override public void run() { first.requestFocus(); }
-            });
+        if (row == null) return;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            final View t = row.getChildAt(i);
+            if (t.getVisibility() == View.VISIBLE) {
+                t.post(new Runnable() {
+                    @Override public void run() { t.requestFocus(); }
+                });
+                return;
+            }
         }
     }
 
