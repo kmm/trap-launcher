@@ -1,0 +1,374 @@
+package net.rmlabs.tvlauncher;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Trap Launcher — a minimal, ad-free Android TV home screen.
+ * A single horizontal, scrolling row of every launchable app, a live clock,
+ * and a cycling wallpaper. No feeds, no recommendations, no tracking.
+ */
+public class MainActivity extends Activity {
+
+    private HorizontalScrollView scroller;
+    private LinearLayout row;
+    private TextView clock;
+    private TextView date;
+    private WallpaperController wc;
+
+    private final List<AppInfo> apps = new ArrayList<AppInfo>();
+
+    // Tile reordering ("move mode")
+    private View movingTile = null;
+    private boolean armedCommit = false;   // require a fresh OK press to place
+    private static final String PREF_ORDER = "order";
+
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("h:mm a", Locale.getDefault());
+    private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, MMM d", Locale.getDefault());
+
+    private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context ctx, Intent intent) { updateClock(); }
+    };
+
+    // Fired by ConfigReceiver after an adb config change -> reload wallpaper live.
+    private final BroadcastReceiver configReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context ctx, Intent intent) {
+            if (wc != null) wc.reloadConfig();
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        scroller = (HorizontalScrollView) findViewById(R.id.scroller);
+        row = (LinearLayout) findViewById(R.id.row);
+        clock = (TextView) findViewById(R.id.clock);
+        date = (TextView) findViewById(R.id.date);
+
+        wc = new WallpaperController(this,
+                findViewById(R.id.wp_gradient),
+                (ImageView) findViewById(R.id.wp_a),
+                (ImageView) findViewById(R.id.wp_b));
+
+        findViewById(R.id.btn_settings).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openSettings(); }
+        });
+        // Short press cycles the wallpaper; long-press opens the settings form
+        // (handled in dispatchKeyEvent so it's reliable on TV remotes).
+        findViewById(R.id.btn_wallpaper).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (wc != null) wc.manualNext(); }
+        });
+
+        loadApps();
+        updateClock();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_TIME_TICK);
+        f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        f.addAction(Intent.ACTION_TIME_CHANGED);
+        registerReceiver(timeReceiver, f);
+        registerConfigReceiver();
+        updateClock();
+        loadApps();                 // pick up newly installed / enabled apps
+        if (wc != null) wc.start(); // (re)start wallpaper + apply any config change
+        focusFirstTile();           // land focus cleanly on the row
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try { unregisterReceiver(timeReceiver); } catch (IllegalArgumentException ignored) {}
+        try { unregisterReceiver(configReceiver); } catch (IllegalArgumentException ignored) {}
+        if (wc != null) wc.stop();
+    }
+
+    private void registerConfigReceiver() {
+        IntentFilter f = new IntentFilter(ConfigReceiver.ACTION_CHANGED);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(configReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(configReceiver, f);
+        }
+    }
+
+    /** While in move mode, D-pad reorders the tile instead of moving focus.
+     *  Long-pressing OK on a tile enters move mode. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        final int kc = event.getKeyCode();
+        final int act = event.getAction();
+        final boolean center = (kc == KeyEvent.KEYCODE_DPAD_CENTER
+                || kc == KeyEvent.KEYCODE_ENTER || kc == KeyEvent.KEYCODE_NUMPAD_ENTER);
+
+        if (movingTile != null) {
+            // Modal: capture all input until the tile is placed.
+            if (act == KeyEvent.ACTION_DOWN) {
+                if (kc == KeyEvent.KEYCODE_DPAD_LEFT)  { moveTile(-1); return true; }
+                if (kc == KeyEvent.KEYCODE_DPAD_RIGHT) { moveTile(+1); return true; }
+                if (kc == KeyEvent.KEYCODE_BACK)       { commitMove(); return true; }
+                if (center && armedCommit)             { commitMove(); return true; }
+                return true; // swallow repeats of the entry long-press, etc.
+            }
+            if (act == KeyEvent.ACTION_UP && center) armedCommit = true;
+            return true;
+        }
+
+        // Not moving: a long-press of OK...
+        if (act == KeyEvent.ACTION_DOWN && event.isLongPress() && center) {
+            View f = getCurrentFocus();
+            // ...on the Wallpaper pill opens the settings form.
+            if (f != null && f.getId() == R.id.btn_wallpaper) {
+                startActivity(new Intent(this, WallpaperSettingsActivity.class));
+                return true;
+            }
+            // ...on a tile enters move mode.
+            if (f != null && row != null && row.indexOfChild(f) >= 0) {
+                enterMoveMode(f);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /** Stay on the home screen. */
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_HOME) {
+            focusFirstTile();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    // ------------------------------------------------------------ reorder
+
+    private void enterMoveMode(View tile) {
+        movingTile = tile;
+        armedCommit = false;   // ignore the entry long-press's own repeats/release
+        tile.animate().scaleX(1.18f).scaleY(1.18f).setDuration(140).start();
+        tile.setElevation(dp(12));
+        toast("Move: ◀ ▶ to reposition, OK to place");
+    }
+
+    private void moveTile(int dir) {
+        if (movingTile == null) return;
+        int idx = row.indexOfChild(movingTile);
+        int target = idx + dir;
+        if (idx < 0 || target < 0 || target >= row.getChildCount()) return;
+        row.removeViewAt(idx);
+        row.addView(movingTile, target);
+        Collections.swap(apps, idx, target);
+        movingTile.requestFocus();
+        ensureVisible(movingTile);
+    }
+
+    private void commitMove() {
+        if (movingTile == null) return;
+        View t = movingTile;
+        boolean focused = t.hasFocus();
+        t.animate().scaleX(focused ? 1.12f : 1.0f).scaleY(focused ? 1.12f : 1.0f)
+                .setDuration(140).start();
+        t.setElevation(0f);
+        movingTile = null;
+        saveOrder();
+        toast("Order saved");
+    }
+
+    private void saveOrder() {
+        StringBuilder sb = new StringBuilder();
+        for (AppInfo a : apps) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(a.packageName);
+        }
+        getPreferences(MODE_PRIVATE).edit().putString(PREF_ORDER, sb.toString()).apply();
+    }
+
+    /** Reorder the app list in-place to match the saved order; unknown apps keep
+     *  their alphabetical position at the end. */
+    private void applySavedOrder() {
+        String saved = getPreferences(MODE_PRIVATE).getString(PREF_ORDER, "");
+        if (saved.isEmpty()) return;
+        final Map<String, Integer> rank = new LinkedHashMap<String, Integer>();
+        int r = 0;
+        for (String pkg : saved.split(",")) {
+            if (!pkg.isEmpty()) rank.put(pkg, r++);
+        }
+        final int unknown = Integer.MAX_VALUE;
+        Collections.sort(apps, new Comparator<AppInfo>() {
+            @Override public int compare(AppInfo a, AppInfo b) {
+                Integer ra = rank.get(a.packageName), rb = rank.get(b.packageName);
+                int ia = (ra == null) ? unknown : ra;
+                int ib = (rb == null) ? unknown : rb;
+                if (ia != ib) return Integer.compare(ia, ib);
+                return a.label.compareToIgnoreCase(b.label); // stable tail for new apps
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- clock
+
+    private void updateClock() {
+        Date now = new Date();
+        clock.setText(timeFmt.format(now));
+        date.setText(dateFmt.format(now));
+    }
+
+    // ----------------------------------------------------------------- apps
+
+    private void openSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            toast("Can't open Settings");
+        }
+    }
+
+    private void launch(AppInfo app) {
+        PackageManager pm = getPackageManager();
+        Intent i = pm.getLeanbackLaunchIntentForPackage(app.packageName);
+        if (i == null) i = pm.getLaunchIntentForPackage(app.packageName);
+        if (i != null) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(i); return; } catch (Exception ignored) {}
+        }
+        toast("Can't launch " + app.label);
+    }
+
+    private void toast(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Collect launchable apps (TV entries first, phone launchers as fallback). */
+    private void loadApps() {
+        PackageManager pm = getPackageManager();
+        Map<String, AppInfo> byPackage = new LinkedHashMap<String, AppInfo>();
+        String self = getPackageName();
+
+        Intent leanback = new Intent(Intent.ACTION_MAIN, null);
+        leanback.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        collect(pm, leanback, byPackage, self);
+
+        Intent launcher = new Intent(Intent.ACTION_MAIN, null);
+        launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+        collect(pm, launcher, byPackage, self);
+
+        apps.clear();
+        apps.addAll(byPackage.values());
+        Collections.sort(apps, new Comparator<AppInfo>() {
+            @Override public int compare(AppInfo a, AppInfo b) {
+                return a.label.compareToIgnoreCase(b.label);
+            }
+        });
+        applySavedOrder();   // honor user's custom tile order
+        buildRow();
+    }
+
+    private void collect(PackageManager pm, Intent intent, Map<String, AppInfo> out, String self) {
+        List<ResolveInfo> resolved = pm.queryIntentActivities(intent, 0);
+        for (ResolveInfo ri : resolved) {
+            String pkg = ri.activityInfo.packageName;
+            if (pkg == null || pkg.equals(self) || out.containsKey(pkg)) continue;
+            CharSequence lbl = ri.loadLabel(pm);
+            String label = (lbl == null) ? pkg : lbl.toString();
+            Drawable icon;
+            try { icon = ri.loadIcon(pm); } catch (Exception e) { icon = null; }
+            out.put(pkg, new AppInfo(label, pkg, icon));
+        }
+    }
+
+    /** Rebuild the horizontal row from the current app list. */
+    private void buildRow() {
+        if (row == null) return;
+        row.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(this);
+        int margin = dp(9);
+
+        for (final AppInfo app : apps) {
+            View tile = inflater.inflate(R.layout.item_app, row, false);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) tile.getLayoutParams();
+            lp.leftMargin = margin;
+            lp.rightMargin = margin;
+            tile.setLayoutParams(lp);
+
+            ImageView icon = (ImageView) tile.findViewById(R.id.icon);
+            TextView label = (TextView) tile.findViewById(R.id.label);
+            if (app.icon != null) icon.setImageDrawable(app.icon);
+            else icon.setImageResource(R.drawable.ic_app_default);
+            label.setText(app.label);
+
+            tile.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (movingTile == null) launch(app);
+                }
+            });
+            // Per-tile focus owns its own highlight + a subtle lift.
+            tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean hasFocus) {
+                    float s = hasFocus ? 1.12f : 1.0f;
+                    v.animate().scaleX(s).scaleY(s).setDuration(140).start();
+                    if (hasFocus) ensureVisible(v);
+                }
+            });
+            row.addView(tile);
+        }
+        focusFirstTile();
+    }
+
+    /** Keep the focused tile comfortably inside the scroll viewport. */
+    private void ensureVisible(View v) {
+        if (scroller == null) return;
+        int pad = dp(48);
+        int left = v.getLeft() - pad;
+        int right = v.getRight() + pad;
+        int sx = scroller.getScrollX();
+        int vw = scroller.getWidth();
+        if (left < sx) scroller.smoothScrollTo(Math.max(0, left), 0);
+        else if (right > sx + vw) scroller.smoothScrollTo(right - vw, 0);
+    }
+
+    private void focusFirstTile() {
+        if (row != null && row.getChildCount() > 0) {
+            final View first = row.getChildAt(0);
+            first.post(new Runnable() {
+                @Override public void run() { first.requestFocus(); }
+            });
+        }
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}

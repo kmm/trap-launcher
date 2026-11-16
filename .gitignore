@@ -1,0 +1,17 @@
+# Build intermediates & outputs
+launcher/.build/
+*.apk
+*.dex
+*.class
+
+# Signing keys (never commit)
+*.keystore
+*.jks
+
+# Device backups (large; keep local only)
+tv-admin/apks/
+
+# OS / editor
+.DS_Store
+*.swp
+*~

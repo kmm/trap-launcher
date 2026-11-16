@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fillViewport="true"
+    android:focusable="false"
+    android:descendantFocusability="afterDescendants"
+    android:clipToPadding="false"
+    android:paddingLeft="64dp"
+    android:paddingRight="64dp"
+    android:paddingTop="40dp"
+    android:paddingBottom="48dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Wallpaper"
+            android:textColor="@color/text_primary"
+            android:textSize="32sp"
+            android:fontFamily="sans-serif-light"
+            android:layout_marginBottom="8dp" />
+
+        <!-- ================= Source ================= -->
+        <TextView style="@style/WpSection" android:text="Source" />
+
+        <Button android:id="@+id/btn_enabled" style="@style/WpChoice"
+            android:text="Photo wallpaper: Off" />
+
+        <Button android:id="@+id/btn_source" style="@style/WpChoice"
+            android:text="Source: URL" />
+
+        <TextView style="@style/WpLabel" android:text="Folder URL (directory listing)" />
+        <EditText android:id="@+id/et_url" style="@style/WpInput"
+            android:inputType="textUri"
+            android:hint="http://10.0.0.5:8080/photos/" />
+
+        <!-- ================= SMB ================= -->
+        <TextView style="@style/WpSection" android:text="SMB network share" />
+
+        <TextView style="@style/WpLabel" android:text="Host / IP" />
+        <EditText android:id="@+id/et_host" style="@style/WpInput"
+            android:inputType="textUri" android:hint="10.0.0.20" />
+
+        <TextView style="@style/WpLabel" android:text="Share" />
+        <EditText android:id="@+id/et_share" style="@style/WpInput"
+            android:inputType="text" android:hint="Photos" />
+
+        <TextView style="@style/WpLabel" android:text="Path within share (optional)" />
+        <EditText android:id="@+id/et_path" style="@style/WpInput"
+            android:inputType="text" android:hint="wallpapers/tv" />
+
+        <TextView style="@style/WpLabel" android:text="Username" />
+        <EditText android:id="@+id/et_user" style="@style/WpInput"
+            android:inputType="text" android:hint="guest" />
+
+        <TextView style="@style/WpLabel" android:text="Password" />
+        <EditText android:id="@+id/et_pass" style="@style/WpInput"
+            android:inputType="textPassword" />
+
+        <TextView style="@style/WpLabel" android:text="Domain / workgroup (optional)" />
+        <EditText android:id="@+id/et_domain" style="@style/WpInput"
+            android:inputType="text" android:hint="WORKGROUP" />
+
+        <!-- ================= Playback ================= -->
+        <TextView style="@style/WpSection" android:text="Playback" />
+
+        <TextView style="@style/WpLabel" android:text="Interval (seconds)" />
+        <EditText android:id="@+id/et_interval" style="@style/WpInput"
+            android:inputType="number" android:hint="45" />
+
+        <Button android:id="@+id/btn_transition" style="@style/WpChoice"
+            android:text="Transition: Crossfade" />
+
+        <Button android:id="@+id/btn_shuffle" style="@style/WpChoice"
+            android:text="Shuffle: On" />
+
+        <!-- ================= Actions ================= -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="24dp">
+
+            <Button android:id="@+id/btn_save" style="@style/WpAction"
+                android:text="Save &amp; Apply" />
+            <Button android:id="@+id/btn_cancel" style="@style/WpAction"
+                android:layout_marginStart="16dp"
+                android:text="Cancel" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,76 @@
+# TV Hack — Trap Launcher + TCL Google TV admin
+
+A minimal, ad-free Android TV home screen (`net.rmlabs.tvlauncher`) built from
+scratch for a TCL Google TV (Android 12), plus the scripts used to de-bloat and
+restore the TV.
+
+## Repo layout
+
+```
+launcher/     The custom Android TV launcher (Java, no Gradle, no AndroidX)
+  src/        Activities + wallpaper engine
+  res/        Layouts, drawables, styles
+  build.sh    Self-contained APK build (aapt2 + javac + d8 + apksigner)
+tv-admin/     Device de-bloat / restore tooling
+  restore-defaults.sh       Re-enable stock packages + restore settings
+  launcher-change-notes.txt How the launcher was made the default home + revert
+  disabled-by-me.txt        Packages disabled for privacy/debloat
+  dumps/                    Stock package & settings snapshots
+```
+
+## Launcher features
+
+- Single horizontal, scrolling row of all launchable apps — no feeds, no ads.
+- **Reorder:** long-press OK on a tile → move mode → ◀▶ → OK/BACK to place. Order persists.
+- **Cycling wallpapers:** built-in gradients, or photos from an HTTP(S) directory
+  listing. Disk-cached, downsampled, with crossfade / slide / dissolve / cut
+  transitions and a configurable interval. (SMB source is scaffolded, not yet wired.)
+- Live clock/date, top & bottom scrims for legibility over any photo.
+
+## Build & install
+
+Requires a JDK (17+) and the Android command-line tools SDK with
+`build-tools;34.0.0`, `build-tools;35.0.0`, and `platforms;android-34`.
+Override `JAVA_HOME` / `ANDROID_SDK_ROOT` if your paths differ from the Homebrew
+defaults in `build.sh`.
+
+```sh
+cd launcher
+bash build.sh                       # -> .build/out/TrapLauncher.apk
+adb connect <tv-ip>:5555
+adb -s <tv-ip>:5555 install -r -g .build/out/TrapLauncher.apk
+```
+
+### Make it the default home (OEM build ignores ROLE_HOME for 3rd-party apps)
+
+```sh
+adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
+adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
+adb shell cmd role add-role-holder --user 0 android.app.role.HOME net.rmlabs.tvlauncher
+```
+
+Re-enable `launcherx` (and `setupwraith` before any factory reset) to revert.
+
+## Configure wallpapers
+
+On the TV: long-press the **Wallpaper** pill to open the settings form.
+
+Over adb (only the extras you pass are changed):
+
+```sh
+adb shell am broadcast -n net.rmlabs.tvlauncher/.ConfigReceiver \
+  -a net.rmlabs.tvlauncher.SET_CONFIG \
+  --ez enabled true --es source url --es url "http://HOST:PORT/" \
+  --ei interval 30 --es transition crossfade --ez shuffle true
+```
+
+Transitions: `crossfade` · `slide` · `dissolve` · `cut`.
+
+## Restore the TV to stock
+
+```sh
+bash tv-admin/restore-defaults.sh [serial]
+```
+
+Re-enables stock packages and settings. The original signed APKs (1.45 GB,
+git-ignored) were pulled separately as a deeper safety net.

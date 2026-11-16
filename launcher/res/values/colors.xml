@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0E1116</color>
+    <color name="bg_grad_top">#141A24</color>
+    <color name="tile">#1C2430</color>
+    <color name="tile_focus">#2D6CDF</color>
+    <color name="text_primary">#F2F5F8</color>
+    <color name="text_dim">#9AA7B4</color>
+    <color name="accent">#4C8DFF</color>
+
+    <!-- Launcher tiles -->
+    <color name="tile_unfocused">#4D000000</color>   <!-- 30% black -->
+    <color name="electric_blue">#0F7BFF</color>
+    <color name="tile_focus_blue">#B30F7BFF</color>  <!-- 70% electric blue -->
+</resources>
