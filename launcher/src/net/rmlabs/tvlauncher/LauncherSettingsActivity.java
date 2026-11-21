@@ -38,8 +38,7 @@ public class LauncherSettingsActivity extends Activity {
     private final int[] alpha = new int[4];        // 0..255
     private final View[] swatches = new View[4];
 
-    private SeekBar sizeSeek, barSeek;
-    private EditText ambientEt;
+    private SeekBar sizeSeek, barSeek, ambientSeek;
     private final int[] fontSel = new int[1];
     private final int[] posSel = new int[1];
     private View firstFocus;
@@ -77,13 +76,9 @@ public class LauncherSettingsActivity extends Activity {
         dropdown(root, "Time font", UiConfig.FONT_NAMES, c.clockFont, fontSel);
 
         section(root, "AMBIENT");
-        label(root, "Ambient timeout (seconds, 0 = disabled)");
-        ambientEt = new EditText(this);
-        styleInput(ambientEt);
-        ambientEt.setInputType(InputType.TYPE_CLASS_NUMBER);
-        ambientEt.setText(String.valueOf(c.ambientSec));
-        root.addView(ambientEt, mw());
         dropdown(root, "Clock position", UiConfig.AMBIENT_POS, c.ambientPos, posSel);
+        ambientSeek = slider(root, "Ambient timeout (seconds, 0 = off)", 0, 300, c.ambientSec, "s");
+        ambientSeek.setKeyProgressIncrement(5);
 
         // actions
         LinearLayout actions = new LinearLayout(this);
@@ -124,9 +119,7 @@ public class LauncherSettingsActivity extends Activity {
         c.tileColor   = rgb[1]; c.tileOpacity  = op(1);
         c.hlColor     = rgb[2]; c.hlOpacity    = op(2);
         c.scrimColor  = rgb[3]; c.scrimOpacity = op(3);
-        int sec = 0;
-        try { sec = Integer.parseInt(ambientEt.getText().toString().trim()); } catch (Exception ignored) {}
-        c.ambientSec = Math.max(0, sec);
+        c.ambientSec = ambientSeek.getProgress();
         c.clockFont = fontSel[0];
         c.ambientPos = posSel[0];
         c.save(this);
