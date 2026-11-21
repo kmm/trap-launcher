@@ -154,6 +154,7 @@ public class MainActivity extends Activity {
         if (wc != null) wc.stop();
         ui.removeCallbacks(enterAmbient);
         stopAmbientMotion();
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private void registerConfigReceiver() {
@@ -444,6 +445,9 @@ public class MainActivity extends Activity {
     private void enterAmbient() {
         if (ambient) return;
         ambient = true;
+        // Keep the panel lit while ambient so the system sleep_timeout doesn't
+        // blank the drifting clock. Cleared on exit / pause.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         fade(scroller, false); fade(btnWallpaper, false); fade(btnSettings, false);
         fade(bottomScrim, false); fade(topScrim, false); fade(date, false);
         placeAmbientClock();
@@ -452,6 +456,7 @@ public class MainActivity extends Activity {
     private void exitAmbient() {
         ui.removeCallbacks(enterAmbient);
         stopAmbientMotion();
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (ambient) {
             ambient = false;
             fade(scroller, true); fade(btnWallpaper, true); fade(btnSettings, true);
