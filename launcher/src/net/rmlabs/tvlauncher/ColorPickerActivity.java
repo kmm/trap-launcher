@@ -55,6 +55,7 @@ public class ColorPickerActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
+        card.setClipChildren(false);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xF21A1F27);
         bg.setCornerRadius(dp(18));
@@ -125,6 +126,8 @@ public class ColorPickerActivity extends Activity {
 
         LinearLayout favRow = new LinearLayout(this);
         favRow.setOrientation(LinearLayout.HORIZONTAL);
+        favRow.setClipChildren(false);
+        favRow.setClipToPadding(false);
         int[] favs = loadFavs();
         for (int i = 0; i < FAV_SLOTS; i++) {
             final int idx = i;
@@ -132,6 +135,13 @@ public class ColorPickerActivity extends Activity {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(58), dp(40));
             bp.rightMargin = dp(12);
             box.setFocusable(true);
+            box.setForeground(focusFrame());    // highlight frame when focused
+            box.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean f) {
+                    float sc = f ? 1.12f : 1f;
+                    v.animate().scaleX(sc).scaleY(sc).setDuration(120).start();
+                }
+            });
             box.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { loadFavInto(idx); }
             });
@@ -293,6 +303,19 @@ public class ColorPickerActivity extends Activity {
         g.setColor(0x11FFFFFF); g.setCornerRadius(dp(10));
         g.setStroke(dp(2), 0x55FFFFFF);
         return g;
+    }
+
+    /** Transparent-fill drawable with a bright border only when focused. */
+    private Drawable focusFrame() {
+        GradientDrawable foc = new GradientDrawable();
+        foc.setColor(0x00000000); foc.setCornerRadius(dp(10));
+        foc.setStroke(dp(3), 0xFFFFFFFF);
+        GradientDrawable none = new GradientDrawable();
+        none.setColor(0x00000000);
+        android.graphics.drawable.StateListDrawable sld = new android.graphics.drawable.StateListDrawable();
+        sld.addState(new int[]{ android.R.attr.state_focused }, foc);
+        sld.addState(new int[]{}, none);
+        return sld;
     }
 
     private Button pill(String s) {
