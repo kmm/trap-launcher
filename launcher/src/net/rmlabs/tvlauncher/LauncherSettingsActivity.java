@@ -2,16 +2,15 @@ package net.rmlabs.tvlauncher;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.text.Editable;
 import android.text.InputType;
-import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -32,12 +31,12 @@ public class LauncherSettingsActivity extends Activity {
     private static final int ACCENT  = 0xFF4C8DFF;
     private static final int TEXT    = 0xFFF2F5F8;
     private static final int DIM     = 0xFF9AA7B4;
-    private static final int[] SWATCHES = {
-        0xFFFFFF, 0x000000, 0x0F7BFF, 0xE0443C, 0x2FA84F, 0xE8B23A, 0x9B59B6
-    };
+    // Colour elements: 0 time, 1 tiles, 2 highlight, 3 scrim
+    private final int[] rgb = new int[4];
+    private final int[] alpha = new int[4];        // 0..255
+    private final View[] swatches = new View[4];
 
     private SeekBar sizeSeek, barSeek;
-    private ColorEditor timeEd, tileEd, hlEd, scrimEd;
     private EditText ambientEt;
     private View firstFocus;
 
@@ -65,10 +64,10 @@ public class LauncherSettingsActivity extends Activity {
         barSeek  = slider(root, "Bar position (0 = bottom, 100 = top)", 0, 100, c.barPos, "");
 
         section(root, "COLORS");
-        timeEd  = colorEditor(root, "Time",      c.timeColor,  c.timeOpacity);
-        tileEd  = colorEditor(root, "Tiles",     c.tileColor,  c.tileOpacity);
-        hlEd    = colorEditor(root, "Highlight", c.hlColor,    c.hlOpacity);
-        scrimEd = colorEditor(root, "Scrim",     c.scrimColor, c.scrimOpacity);
+        addColorRow(root, "Time",      0, c.timeColor,  c.timeOpacity);
+        addColorRow(root, "Tiles",     1, c.tileColor,  c.tileOpacity);
+        addColorRow(root, "Highlight", 2, c.hlColor,    c.hlOpacity);
+        addColorRow(root, "Scrim",     3, c.scrimColor, c.scrimOpacity);
 
         section(root, "AMBIENT");
         label(root, "Ambient timeout (seconds, 0 = disabled)");
@@ -113,10 +112,10 @@ public class LauncherSettingsActivity extends Activity {
         UiConfig c = new UiConfig();
         c.tileWidthDp = 100 + sizeSeek.getProgress();
         c.barPos      = barSeek.getProgress();
-        c.timeColor   = timeEd.rgb();   c.timeOpacity  = timeEd.opacity();
-        c.tileColor   = tileEd.rgb();   c.tileOpacity  = tileEd.opacity();
-        c.hlColor     = hlEd.rgb();     c.hlOpacity    = hlEd.opacity();
-        c.scrimColor  = scrimEd.rgb();  c.scrimOpacity = scrimEd.opacity();
+        c.timeColor   = rgb[0]; c.timeOpacity  = op(0);
+        c.tileColor   = rgb[1]; c.tileOpacity  = op(1);
+        c.hlColor     = rgb[2]; c.hlOpacity    = op(2);
+        c.scrimColor  = rgb[3]; c.scrimOpacity = op(3);
         int sec = 0;
         try { sec = Integer.parseInt(ambientEt.getText().toString().trim()); } catch (Exception ignored) {}
         c.ambientSec = Math.max(0, sec);
@@ -186,82 +185,100 @@ public class LauncherSettingsActivity extends Activity {
         return sb;
     }
 
-    private ColorEditor colorEditor(LinearLayout p, String name, int rgb, int opacity) {
+    /** A colour element row: a swatch tile that opens the pop-up picker. */
+    private void addColorRow(LinearLayout p, String name, final int index, int rgbVal, int opacity) {
         label(p, name);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        rgb[index] = rgbVal & 0xFFFFFF;
+        alpha[index] = Math.round(opacity * 255 / 100f);
 
-        final View preview = new View(this);
-        LinearLayout.LayoutParams pvp = new LinearLayout.LayoutParams(dp(54), dp(40));
-        pvp.rightMargin = dp(16);
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setFocusable(true);
+        tile.setBackground(focusBg());
+        tile.setPadding(dp(14), dp(12), dp(16), dp(12));
 
-        final EditText hex = new EditText(this);
-        styleInput(hex);
-        hex.setInputType(InputType.TYPE_CLASS_TEXT);
-        hex.setText(String.format("#%06X", rgb & 0xFFFFFF));
-        LinearLayout.LayoutParams hexp = new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT);
-        hexp.rightMargin = dp(16);
-
-        final SeekBar op = new SeekBar(this);
-        op.setMax(100); op.setProgress(opacity);
-        LinearLayout.LayoutParams opp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        final TextView opTv = new TextView(this);
-        opTv.setTextColor(TEXT); opTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        opTv.setMinWidth(dp(64)); opTv.setGravity(Gravity.END);
-        opTv.setText(opacity + "%");
-
-        final ColorEditor ed = new ColorEditor(hex, op, preview, rgb);
-        Runnable upd = new Runnable() {
-            @Override public void run() {
-                preview.setBackground(previewSwatch(UiConfig.argb(ed.rgb(), op.getProgress())));
+        View sw = new View(this);
+        sw.setClipToOutline(true);
+        sw.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(8));
             }
-        };
-        hex.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b2, int c2) {}
-            public void onTextChanged(CharSequence s, int a, int b2, int c2) {}
-            public void afterTextChanged(Editable e) { upd.run(); }
         });
-        op.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int prog, boolean u) {
-                opTv.setText(prog + "%"); upd.run();
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(dp(64), dp(38));
+        swp.rightMargin = dp(16);
+        TextView edit = new TextView(this);
+        edit.setText("Edit color…");
+        edit.setTextColor(TEXT);
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        tile.addView(sw, swp);
+        tile.addView(edit);
+        LinearLayout.LayoutParams tlp = mw(); tlp.topMargin = dp(4);
+        p.addView(tile, tlp);
+
+        swatches[index] = sw;
+        updateSwatch(index);
+        tile.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openPicker(index); }
         });
-        upd.run();
-
-        row.addView(preview, pvp);
-        row.addView(hex, hexp);
-        row.addView(op, opp);
-        row.addView(opTv);
-        p.addView(row, mw());
-
-        // preset swatches
-        LinearLayout sw = new LinearLayout(this);
-        sw.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams swp = mw(); swp.topMargin = dp(8);
-        for (final int preset : SWATCHES) {
-            View chip = new View(this);
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(44), dp(32));
-            cp.rightMargin = dp(10);
-            chip.setBackground(previewSwatch(0xFF000000 | preset));
-            chip.setFocusable(true);
-            chip.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { hex.setText(String.format("#%06X", preset)); }
-            });
-            sw.addView(chip, cp);
-        }
-        p.addView(sw, swp);
-        return ed;
     }
 
-    private GradientDrawable previewSwatch(int argb) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(argb);
-        g.setCornerRadius(dp(8));
-        g.setStroke(dp(1), 0x55FFFFFF);
-        return g;
+    private void openPicker(int index) {
+        Intent i = new Intent(this, ColorPickerActivity.class);
+        i.putExtra(ColorPickerActivity.EXTRA_COLOR, rgb[index]);
+        i.putExtra("alpha", alpha[index]);
+        startActivityForResult(i, index);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res == RESULT_OK && data != null && req >= 0 && req < 4) {
+            rgb[req] = data.getIntExtra(ColorPickerActivity.EXTRA_COLOR, rgb[req]) & 0xFFFFFF;
+            alpha[req] = data.getIntExtra("alpha", alpha[req]);
+            updateSwatch(req);
+        }
+    }
+
+    private void updateSwatch(int index) {
+        int argb = (alpha[index] << 24) | rgb[index];
+        swatches[index].setBackground(swatchBg(argb));
+    }
+
+    private int op(int index) { return Math.round(alpha[index] / 255f * 100); }
+
+    /** Colour over a checkerboard so transparency reads at a glance. */
+    private android.graphics.drawable.Drawable swatchBg(int argb) {
+        GradientDrawable color = new GradientDrawable();
+        color.setColor(argb); color.setCornerRadius(dp(8)); color.setStroke(dp(1), 0x55FFFFFF);
+        return new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{ checkerTile(), color });
+    }
+
+    private android.graphics.drawable.Drawable checkerTile() {
+        int cc = dp(7);
+        android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(cc * 2, cc * 2,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+        android.graphics.Paint pt = new android.graphics.Paint();
+        pt.setColor(0xFFCFCFCF); cv.drawRect(0, 0, cc * 2, cc * 2, pt);
+        pt.setColor(0xFF8C8C8C); cv.drawRect(0, 0, cc, cc, pt); cv.drawRect(cc, cc, cc * 2, cc * 2, pt);
+        android.graphics.drawable.BitmapDrawable bd =
+                new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+        bd.setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT);
+        return bd;
+    }
+
+    /** Focusable-row background: accent border when focused. */
+    private android.graphics.drawable.StateListDrawable focusBg() {
+        GradientDrawable foc = new GradientDrawable();
+        foc.setColor(0xFF223049); foc.setCornerRadius(dp(10)); foc.setStroke(dp(2), ACCENT);
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(TILE); normal.setCornerRadius(dp(10)); normal.setStroke(dp(1), 0x33FFFFFF);
+        android.graphics.drawable.StateListDrawable sld = new android.graphics.drawable.StateListDrawable();
+        sld.addState(new int[]{ android.R.attr.state_focused }, foc);
+        sld.addState(new int[]{}, normal);
+        return sld;
     }
 
     private void styleInput(EditText e) {
@@ -303,22 +320,5 @@ public class LauncherSettingsActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    /** Holds a color editor's widgets; reads the current rgb + opacity. */
-    private static class ColorEditor {
-        final EditText hex; final SeekBar op; final View preview; final int fallback;
-        ColorEditor(EditText hex, SeekBar op, View preview, int fallback) {
-            this.hex = hex; this.op = op; this.preview = preview; this.fallback = fallback;
-        }
-        int rgb() {
-            String s = hex.getText().toString().trim();
-            if (s.startsWith("#")) s = s.substring(1);
-            try {
-                if (s.length() == 6) return Color.parseColor("#" + s) & 0xFFFFFF;
-            } catch (Exception ignored) {}
-            return fallback & 0xFFFFFF;
-        }
-        int opacity() { return op.getProgress(); }
     }
 }

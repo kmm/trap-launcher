@@ -32,8 +32,10 @@ tv-admin/     Device de-bloat / restore tooling
 - **Two round icon buttons** (top-right): refresh (short press cycles the
   wallpaper, long-press opens wallpaper settings) and gear (launcher settings).
 - **Launcher settings panel:** icon size, bar vertical position (scrim follows),
-  and color + opacity for the time, tiles, focus highlight, and scrim — via
-  sliders, a hex box, and preset swatches.
+  and color for the time, tiles, focus highlight, and scrim. Each color opens a
+  **pop-up picker** with hue/saturation/lightness/transparency gradient sliders
+  (all D-pad driven, no hex typing), a checkerboard preview, and a row of global
+  favourite swatches (long-press to save).
 - **Ambient mode:** after a configurable idle timeout (0 = off) everything hides
   except a re-centered clock; any key wakes it.
 
