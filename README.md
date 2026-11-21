@@ -40,7 +40,12 @@ tv-admin/     Device de-bloat / restore tooling
   both the main and ambient screens.
 - **Ambient mode:** after a configurable idle timeout (0 = off) everything hides
   except the clock; any key wakes it. The clock placement is selectable — centre,
-  any corner, random-corner hop (~90s, anti burn-in), or a slow "DVD bounce".
+  any corner, random-corner hop (~90s, anti burn-in), or a slow "DVD bounce". The
+  panel is held awake while ambient is active so it doesn't blank mid-drift.
+- **System controls:** toggle the OEM Google ("Backdrop") screensaver and set the
+  display-off timeout from the panel. These live in `Settings.Secure`, so the
+  controls are inert until the app is granted `WRITE_SECURE_SETTINGS` once over
+  adb (the panel shows the exact command); after that they work on-device.
 
 ## Build & install
 
@@ -70,6 +75,18 @@ adb shell cmd role add-role-holder --user 0 android.app.role.HOME net.rmlabs.tvl
 ```
 
 Re-enable `launcherx` (and `setupwraith` before any factory reset) to revert.
+
+### Optional: let the panel control the screensaver / sleep timeout
+
+The **System** settings (Google screensaver on/off, screen-off timeout) write to
+`Settings.Secure`, which needs a one-time grant (persists until uninstall):
+
+```sh
+adb shell pm grant net.rmlabs.tvlauncher android.permission.WRITE_SECURE_SETTINGS
+```
+
+Until granted, those two controls show disabled with this command on screen. See
+`tv-admin/screensaver-notes.txt` for the underlying keys and manual adb commands.
 
 ## Configure wallpapers
 

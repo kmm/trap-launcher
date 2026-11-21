@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -43,6 +45,25 @@ public class LauncherSettingsActivity extends Activity {
     private final int[] posSel = new int[1];
     private View firstFocus;
 
+    // System (Settings.Secure) controls — need WRITE_SECURE_SETTINGS to apply.
+    private final int[] ssSel = new int[1];     // 0 = On, 1 = Off
+    private final int[] sleepSel = new int[1];  // index into SLEEP_MS
+    private boolean secureWritable;
+    private static final String[] SLEEP_LABELS = {
+        "Never", "5 minutes", "15 minutes", "30 minutes", "1 hour", "2 hours"
+    };
+    private static final int[] SLEEP_MS = {
+        Integer.MAX_VALUE, 300000, 900000, 1800000, 3600000, 7200000
+    };
+    private static int nearestSleepIndex(int ms) {
+        int best = 0; long bestd = Long.MAX_VALUE;
+        for (int i = 0; i < SLEEP_MS.length; i++) {
+            long d = Math.abs((long) SLEEP_MS[i] - ms);
+            if (d < bestd) { bestd = d; best = i; }
+        }
+        return best;
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -79,6 +100,28 @@ public class LauncherSettingsActivity extends Activity {
         dropdown(root, "Clock position", UiConfig.AMBIENT_POS, c.ambientPos, posSel);
         ambientSeek = slider(root, "Ambient timeout (seconds, 0 = off)", 0, 300, c.ambientSec, "s");
         ambientSeek.setKeyProgressIncrement(5);
+
+        section(root, "SYSTEM");
+        secureWritable = checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+                == PackageManager.PERMISSION_GRANTED;
+        int ssOn = Settings.Secure.getInt(getContentResolver(), "screensaver_enabled", 1);
+        Button ssBtn = dropdown(root, "Google screensaver",
+                new String[]{ "On", "Off" }, ssOn == 0 ? 1 : 0, ssSel);
+        int sleepMs = Settings.Secure.getInt(getContentResolver(), "sleep_timeout", 1800000);
+        Button sleepBtn = dropdown(root, "Screen off timeout",
+                SLEEP_LABELS, nearestSleepIndex(sleepMs), sleepSel);
+        if (!secureWritable) {
+            ssBtn.setEnabled(false);
+            sleepBtn.setEnabled(false);
+            TextView hint = new TextView(this);
+            hint.setText("Grant once over adb to enable these:\nadb shell pm grant "
+                    + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS");
+            hint.setTextColor(DIM);
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            hint.setTypeface(android.graphics.Typeface.MONOSPACE);
+            LinearLayout.LayoutParams hlp = mw(); hlp.topMargin = dp(10);
+            root.addView(hint, hlp);
+        }
 
         // actions
         LinearLayout actions = new LinearLayout(this);
@@ -123,6 +166,17 @@ public class LauncherSettingsActivity extends Activity {
         c.clockFont = fontSel[0];
         c.ambientPos = posSel[0];
         c.save(this);
+
+        if (secureWritable) {
+            try {
+                android.content.ContentResolver cr = getContentResolver();
+                boolean ssOff = ssSel[0] == 1;
+                Settings.Secure.putInt(cr, "screensaver_enabled", ssOff ? 0 : 1);
+                Settings.Secure.putInt(cr, "screensaver_activate_on_sleep", ssOff ? 0 : 1);
+                Settings.Secure.putInt(cr, "screensaver_activate_on_dock", ssOff ? 0 : 1);
+                Settings.Secure.putInt(cr, "sleep_timeout", SLEEP_MS[sleepSel[0]]);
+            } catch (SecurityException ignored) {}
+        }
 
         Intent changed = new Intent(ConfigReceiver.ACTION_CHANGED).setPackage(getPackageName());
         sendBroadcast(changed);
@@ -227,7 +281,7 @@ public class LauncherSettingsActivity extends Activity {
     }
 
     /** A focusable row that opens a popup list (D-pad dropdown). */
-    private void dropdown(LinearLayout parent, final String label, final String[] opts,
+    private Button dropdown(LinearLayout parent, final String label, final String[] opts,
                           int cur, final int[] holder) {
         holder[0] = (cur >= 0 && cur < opts.length) ? cur : 0;
         final Button b = new Button(this);
@@ -254,6 +308,7 @@ public class LauncherSettingsActivity extends Activity {
         });
         LinearLayout.LayoutParams lp = mw(); lp.topMargin = dp(10);
         parent.addView(b, lp);
+        return b;
     }
 
     private void openPicker(int index) {
