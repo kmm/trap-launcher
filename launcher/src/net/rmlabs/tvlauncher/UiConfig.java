@@ -12,17 +12,36 @@ import android.graphics.Typeface;
 public class UiConfig {
     public static final String PREFS = "trap";
 
-    // Clock fonts (built-in families).
+    // Clock fonts: built-in families first, then custom TTFs bundled in
+    // assets/fonts/. FONT_SRC entries are either a system family name or an
+    // "asset:<path>" pointing at a bundled .ttf.
     public static final String[] FONT_NAMES = {
-        "Light", "Thin", "Regular", "Medium", "Condensed", "Serif", "Monospace"
+        "Light", "Thin", "Regular", "Medium", "Condensed", "Serif", "Monospace",
+        "DS-Digital", "Electronic Highway Sign", "Lightdot 13x9"
     };
-    private static final String[] FONT_FAMILIES = {
+    private static final String[] FONT_SRC = {
         "sans-serif-light", "sans-serif-thin", "sans-serif", "sans-serif-medium",
-        "sans-serif-condensed", "serif", "monospace"
+        "sans-serif-condensed", "serif", "monospace",
+        "asset:fonts/DS-DIGIT.TTF", "asset:fonts/EHSMB.TTF", "asset:fonts/Lightdot-13x9.ttf"
     };
-    public static Typeface font(int i) {
-        if (i < 0 || i >= FONT_FAMILIES.length) i = 0;
-        return Typeface.create(FONT_FAMILIES[i], Typeface.NORMAL);
+    private static final Typeface[] FONT_CACHE = new Typeface[FONT_SRC.length];
+
+    public static Typeface font(Context c, int i) {
+        if (i < 0 || i >= FONT_SRC.length) i = 0;
+        if (FONT_CACHE[i] != null) return FONT_CACHE[i];
+        String src = FONT_SRC[i];
+        Typeface t;
+        if (src.startsWith("asset:")) {
+            try {
+                t = Typeface.createFromAsset(c.getAssets(), src.substring(6));
+            } catch (Exception e) {
+                t = Typeface.DEFAULT;
+            }
+        } else {
+            t = Typeface.create(src, Typeface.NORMAL);
+        }
+        FONT_CACHE[i] = t;
+        return t;
     }
 
     // Ambient clock placement.

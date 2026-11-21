@@ -46,9 +46,12 @@ echo "== [1/7] aapt2 compile resources =="
 "$BT/aapt2" compile --dir "$HERE/res" -o "$OUT/flat"
 
 echo "== [2/7] aapt2 link =="
+ASSET_ARGS=()
+[ -d "$HERE/assets" ] && ASSET_ARGS=(-A "$HERE/assets")
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
     --manifest "$HERE/AndroidManifest.xml" --java "$GEN" \
     --min-sdk-version 21 --target-sdk-version 34 \
+    "${ASSET_ARGS[@]}" \
     -R "$OUT"/flat/*.flat --auto-add-overlay
 
 echo "== [3/7] javac =="

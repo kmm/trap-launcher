@@ -384,8 +384,8 @@ public class MainActivity extends Activity {
         int t = uiCfg.timeArgb();
         clock.setTextColor(t);
         date.setTextColor(t);
-        clock.setTypeface(UiConfig.font(uiCfg.clockFont));
-        date.setTypeface(UiConfig.font(uiCfg.clockFont));
+        clock.setTypeface(UiConfig.font(this, uiCfg.clockFont));
+        date.setTypeface(UiConfig.font(this, uiCfg.clockFont));
         buildRow();          // re-apply tile size + tile/highlight colors
         applyScrims();
         scroller.post(new Runnable() { @Override public void run() { positionBar(); } });
