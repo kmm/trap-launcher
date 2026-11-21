@@ -36,8 +36,11 @@ tv-admin/     Device de-bloat / restore tooling
   **pop-up picker** with hue/saturation/lightness/transparency gradient sliders
   (all D-pad driven, no hex typing), a checkerboard preview, and a row of global
   favourite swatches (long-press to save).
+- **Clock options:** a font picker (built-in families) applied to the clock on
+  both the main and ambient screens.
 - **Ambient mode:** after a configurable idle timeout (0 = off) everything hides
-  except a re-centered clock; any key wakes it.
+  except the clock; any key wakes it. The clock placement is selectable — centre,
+  any corner, random-corner hop (~90s, anti burn-in), or a slow "DVD bounce".
 
 ## Build & install
 

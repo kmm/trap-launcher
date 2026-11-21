@@ -51,12 +51,21 @@ public class MainActivity extends Activity {
 
     private final List<AppInfo> apps = new ArrayList<AppInfo>();
 
-    // Ambient mode (hide everything but a re-centered clock after idle)
+    // Ambient mode (hide everything but the clock after idle; position configurable)
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean ambient = false;
     private long ambientTimeoutMs = 0;
     private final Runnable enterAmbient = new Runnable() {
         @Override public void run() { enterAmbient(); }
+    };
+    private final java.util.Random rnd = new java.util.Random();
+    private final Runnable cornerHop = new Runnable() {
+        @Override public void run() { hopRandomCorner(); ui.postDelayed(this, 90_000L); }
+    };
+    private boolean bouncing = false;
+    private float bvx, bvy;
+    private final Runnable bounceTick = new Runnable() {
+        @Override public void run() { if (bouncing) { stepBounce(); ui.postDelayed(this, 16L); } }
     };
 
     // Tile reordering / hiding ("move mode")
@@ -144,6 +153,7 @@ public class MainActivity extends Activity {
         try { unregisterReceiver(configReceiver); } catch (IllegalArgumentException ignored) {}
         if (wc != null) wc.stop();
         ui.removeCallbacks(enterAmbient);
+        stopAmbientMotion();
     }
 
     private void registerConfigReceiver() {
@@ -374,6 +384,8 @@ public class MainActivity extends Activity {
         int t = uiCfg.timeArgb();
         clock.setTextColor(t);
         date.setTextColor(t);
+        clock.setTypeface(UiConfig.font(uiCfg.clockFont));
+        date.setTypeface(UiConfig.font(uiCfg.clockFont));
         buildRow();          // re-apply tile size + tile/highlight colors
         applyScrims();
         scroller.post(new Runnable() { @Override public void run() { positionBar(); } });
@@ -434,15 +446,12 @@ public class MainActivity extends Activity {
         ambient = true;
         fade(scroller, false); fade(btnWallpaper, false); fade(btnSettings, false);
         fade(bottomScrim, false); fade(topScrim, false); fade(date, false);
-        View content = (View) clock.getParent();
-        float cx = content.getWidth() / 2f - (clock.getLeft() + clock.getWidth() / 2f);
-        float cy = content.getHeight() / 2f - (clock.getTop() + clock.getHeight() / 2f);
-        clock.animate().translationX(cx).translationY(cy).scaleX(1.4f).scaleY(1.4f)
-                .setDuration(700).start();
+        placeAmbientClock();
     }
 
     private void exitAmbient() {
         ui.removeCallbacks(enterAmbient);
+        stopAmbientMotion();
         if (ambient) {
             ambient = false;
             fade(scroller, true); fade(btnWallpaper, true); fade(btnSettings, true);
@@ -451,6 +460,80 @@ public class MainActivity extends Activity {
                     .setDuration(320).start();
         }
         resetAmbientTimer();
+    }
+
+    private void stopAmbientMotion() {
+        bouncing = false;
+        ui.removeCallbacks(cornerHop);
+        ui.removeCallbacks(bounceTick);
+    }
+
+    /** Position the clock per the configured ambient mode. */
+    private void placeAmbientClock() {
+        int mode = uiCfg.ambientPos;
+        if (mode == UiConfig.AP_RANDOM) {
+            hopRandomCorner();
+            ui.postDelayed(cornerHop, 90_000L);
+        } else if (mode == UiConfig.AP_BOUNCE) {
+            startBounce();
+        } else if (mode == UiConfig.AP_CENTER) {
+            float[] t = cornerTarget(UiConfig.AP_CENTER);
+            moveClock(t[0], t[1], 1.4f);
+        } else {
+            float[] t = cornerTarget(mode);
+            moveClock(t[0], t[1], 1.12f);
+        }
+    }
+
+    private void moveClock(float tx, float ty, float scale) {
+        clock.animate().translationX(tx).translationY(ty).scaleX(scale).scaleY(scale)
+                .setDuration(700).start();
+    }
+
+    /** Translation (from the clock's natural top-left) to reach a corner/center. */
+    private float[] cornerTarget(int mode) {
+        View content = (View) clock.getParent();
+        int W = content.getWidth(), H = content.getHeight();
+        int cw = clock.getWidth(), ch = clock.getHeight();
+        int pad = dp(56);
+        float left, top;
+        switch (mode) {
+            case UiConfig.AP_TL: left = pad;           top = pad;           break;
+            case UiConfig.AP_TR: left = W - cw - pad;   top = pad;           break;
+            case UiConfig.AP_BL: left = pad;           top = H - ch - pad;  break;
+            case UiConfig.AP_BR: left = W - cw - pad;   top = H - ch - pad;  break;
+            default:             left = (W - cw) / 2f;  top = (H - ch) / 2f; break; // center
+        }
+        return new float[]{ left - clock.getLeft(), top - clock.getTop() };
+    }
+
+    private void hopRandomCorner() {
+        int[] corners = { UiConfig.AP_TL, UiConfig.AP_TR, UiConfig.AP_BL, UiConfig.AP_BR };
+        float[] t = cornerTarget(corners[rnd.nextInt(corners.length)]);
+        moveClock(t[0], t[1], 1.12f);
+    }
+
+    private void startBounce() {
+        float d = getResources().getDisplayMetrics().density;
+        bvx = 1.4f * d * (rnd.nextBoolean() ? 1 : -1);
+        bvy = 1.1f * d * (rnd.nextBoolean() ? 1 : -1);
+        clock.setTranslationX(0f); clock.setTranslationY(0f);
+        clock.animate().scaleX(1.12f).scaleY(1.12f).setDuration(300).start();
+        bouncing = true;
+        ui.post(bounceTick);
+    }
+
+    private void stepBounce() {
+        View content = (View) clock.getParent();
+        int W = content.getWidth(), H = content.getHeight();
+        float cw = clock.getWidth() * 1.12f, ch = clock.getHeight() * 1.12f;
+        int pad = dp(24);
+        float minX = pad - clock.getLeft(), maxX = W - cw - pad - clock.getLeft();
+        float minY = pad - clock.getTop(),  maxY = H - ch - pad - clock.getTop();
+        float x = clock.getTranslationX() + bvx, y = clock.getTranslationY() + bvy;
+        if (x < minX) { x = minX; bvx = -bvx; }  else if (x > maxX) { x = maxX; bvx = -bvx; }
+        if (y < minY) { y = minY; bvy = -bvy; }  else if (y > maxY) { y = maxY; bvy = -bvy; }
+        clock.setTranslationX(x); clock.setTranslationY(y);
     }
 
     private void fade(final View v, boolean in) {

@@ -1,6 +1,8 @@
 package net.rmlabs.tvlauncher;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
@@ -38,6 +40,8 @@ public class LauncherSettingsActivity extends Activity {
 
     private SeekBar sizeSeek, barSeek;
     private EditText ambientEt;
+    private final int[] fontSel = new int[1];
+    private final int[] posSel = new int[1];
     private View firstFocus;
 
     @Override
@@ -69,6 +73,9 @@ public class LauncherSettingsActivity extends Activity {
         addColorRow(root, "Highlight", 2, c.hlColor,    c.hlOpacity);
         addColorRow(root, "Scrim",     3, c.scrimColor, c.scrimOpacity);
 
+        section(root, "CLOCK");
+        dropdown(root, "Time font", UiConfig.FONT_NAMES, c.clockFont, fontSel);
+
         section(root, "AMBIENT");
         label(root, "Ambient timeout (seconds, 0 = disabled)");
         ambientEt = new EditText(this);
@@ -76,6 +83,7 @@ public class LauncherSettingsActivity extends Activity {
         ambientEt.setInputType(InputType.TYPE_CLASS_NUMBER);
         ambientEt.setText(String.valueOf(c.ambientSec));
         root.addView(ambientEt, mw());
+        dropdown(root, "Clock position", UiConfig.AMBIENT_POS, c.ambientPos, posSel);
 
         // actions
         LinearLayout actions = new LinearLayout(this);
@@ -119,6 +127,8 @@ public class LauncherSettingsActivity extends Activity {
         int sec = 0;
         try { sec = Integer.parseInt(ambientEt.getText().toString().trim()); } catch (Exception ignored) {}
         c.ambientSec = Math.max(0, sec);
+        c.clockFont = fontSel[0];
+        c.ambientPos = posSel[0];
         c.save(this);
 
         Intent changed = new Intent(ConfigReceiver.ACTION_CHANGED).setPackage(getPackageName());
@@ -221,6 +231,36 @@ public class LauncherSettingsActivity extends Activity {
         tile.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openPicker(index); }
         });
+    }
+
+    /** A focusable row that opens a popup list (D-pad dropdown). */
+    private void dropdown(LinearLayout parent, final String label, final String[] opts,
+                          int cur, final int[] holder) {
+        holder[0] = (cur >= 0 && cur < opts.length) ? cur : 0;
+        final Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setTextColor(TEXT);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setPadding(dp(18), dp(14), dp(18), dp(14));
+        b.setBackground(focusBg());
+        b.setText(label + ":  " + opts[holder[0]]);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                new AlertDialog.Builder(LauncherSettingsActivity.this,
+                        android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(label)
+                    .setItems(opts, new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int which) {
+                            holder[0] = which;
+                            b.setText(label + ":  " + opts[which]);
+                        }
+                    })
+                    .show();
+            }
+        });
+        LinearLayout.LayoutParams lp = mw(); lp.topMargin = dp(10);
+        parent.addView(b, lp);
     }
 
     private void openPicker(int index) {

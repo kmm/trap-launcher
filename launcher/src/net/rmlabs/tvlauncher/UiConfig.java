@@ -2,6 +2,7 @@ package net.rmlabs.tvlauncher;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 
 /**
  * Launcher appearance settings (separate from WpConfig's wallpaper settings),
@@ -10,6 +11,27 @@ import android.content.SharedPreferences;
  */
 public class UiConfig {
     public static final String PREFS = "trap";
+
+    // Clock fonts (built-in families).
+    public static final String[] FONT_NAMES = {
+        "Light", "Thin", "Regular", "Medium", "Condensed", "Serif", "Monospace"
+    };
+    private static final String[] FONT_FAMILIES = {
+        "sans-serif-light", "sans-serif-thin", "sans-serif", "sans-serif-medium",
+        "sans-serif-condensed", "serif", "monospace"
+    };
+    public static Typeface font(int i) {
+        if (i < 0 || i >= FONT_FAMILIES.length) i = 0;
+        return Typeface.create(FONT_FAMILIES[i], Typeface.NORMAL);
+    }
+
+    // Ambient clock placement.
+    public static final int AP_CENTER = 0, AP_TL = 1, AP_TR = 2, AP_BL = 3, AP_BR = 4,
+                            AP_RANDOM = 5, AP_BOUNCE = 6;
+    public static final String[] AMBIENT_POS = {
+        "Center", "Top-left", "Top-right", "Bottom-left", "Bottom-right",
+        "Random corners", "DVD bounce"
+    };
 
     public int tileWidthDp = 150;   // 100..240
     public int barPos = 0;          // 0 = bottom .. 100 = top
@@ -20,6 +42,8 @@ public class UiConfig {
     public int scrimColor = 0x000000, scrimOpacity = 85;
 
     public int ambientSec = 0;      // 0 = disabled
+    public int clockFont = 0;       // index into FONT_NAMES
+    public int ambientPos = 0;      // index into AMBIENT_POS
 
     public static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -39,6 +63,8 @@ public class UiConfig {
         u.scrimColor   = p.getInt("ui_scrim_color", 0x000000);
         u.scrimOpacity = p.getInt("ui_scrim_op", 85);
         u.ambientSec   = p.getInt("ui_ambient_sec", 0);
+        u.clockFont    = p.getInt("ui_font", 0);
+        u.ambientPos   = p.getInt("ui_ambient_pos", 0);
         return u;
     }
 
@@ -55,6 +81,8 @@ public class UiConfig {
             .putInt("ui_scrim_color", scrimColor & 0xFFFFFF)
             .putInt("ui_scrim_op", clamp(scrimOpacity, 0, 100))
             .putInt("ui_ambient_sec", Math.max(0, ambientSec))
+            .putInt("ui_font", clockFont)
+            .putInt("ui_ambient_pos", ambientPos)
             .apply();
     }
 
