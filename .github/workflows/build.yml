@@ -33,8 +33,18 @@ jobs:
           TAG="${GITHUB_REF_NAME#v}"
           sed -i "s/android:versionName=\"[^\"]*\"/android:versionName=\"$TAG\"/" AndroidManifest.xml
 
-      - name: Install Android SDK components
+      - name: Set up Android SDK
         run: |
+          curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+            -o /tmp/cmdline-tools.zip
+          mkdir -p "$HOME/android-sdk/cmdline-tools"
+          unzip -q /tmp/cmdline-tools.zip -d "$HOME/android-sdk/cmdline-tools"
+          SDK="$HOME/android-sdk/cmdline-tools/cmdline-tools"
+          mv "$SDK" "$HOME/android-sdk/cmdline-tools/latest"
+          {
+            echo "ANDROID_HOME=$HOME/android-sdk"
+            echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          }
           yes | sdkmanager --licenses > /dev/null
           sdkmanager --install \
             "build-tools;34.0.0" \
