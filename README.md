@@ -1,22 +1,19 @@
-# TV Hack — Trap Launcher + TCL Google TV admin
+# Trap Launcher
 
-A minimal, ad-free Android TV home screen (`net.rmlabs.tvlauncher`) built from
-scratch for a TCL Google TV (Android 12), plus the scripts used to de-bloat and
-restore the TV.
+A minimal, ad-free Android TV home screen (`net.rmlabs.tvlauncher`), built from
+scratch for a TCL Google TV (Android 12). Java, no Gradle, no AndroidX.
 
 ## Repo layout
 
 ```
-launcher/     The custom Android TV launcher (Java, no Gradle, no AndroidX)
-  src/        Activities + wallpaper engine
-  res/        Layouts, drawables, styles
-  build.sh    Self-contained APK build (aapt2 + javac + d8 + apksigner)
-tv-admin/     Device de-bloat / restore tooling
-  restore-defaults.sh       Re-enable stock packages + restore settings
-  launcher-change-notes.txt How the launcher was made the default home + revert
-  disabled-by-me.txt        Packages disabled for privacy/debloat
-  dumps/                    Stock package & settings snapshots
+src/        Activities + wallpaper engine
+res/        Layouts, drawables, styles
+assets/     Bundled clock fonts
+build.sh    Self-contained APK build (aapt2 + javac + d8 + apksigner)
 ```
+
+The device de-bloat / restore tooling that originally lived alongside this
+launcher stays in the separate `tvhack` repo.
 
 ## Launcher features
 
@@ -55,14 +52,13 @@ Override `JAVA_HOME` / `ANDROID_SDK_ROOT` if your paths differ from the Homebrew
 defaults in `build.sh`.
 
 ```sh
-cd launcher
-bash fetch-deps.sh                  # downloads smbj + deps into libs/ (first time)
-bash build.sh                       # -> .build/out/TrapLauncher.apk
+./fetch-deps.sh                   # downloads smbj + deps into libs/ (first time)
+bash build.sh                     # -> .build/out/TrapLauncher.apk
 adb connect <tv-ip>:5555
 adb -s <tv-ip>:5555 install -r -g .build/out/TrapLauncher.apk
 ```
 
-> The APK is signed with `launcher/.build/debug.keystore` (auto-generated on
+> The APK is signed with `.build/debug.keystore` (auto-generated on
 > first build). Keep that keystore to allow in-place `install -r` updates; a
 > different key forces an uninstall/reinstall.
 
@@ -85,8 +81,7 @@ The **System** settings (Google screensaver on/off, screen-off timeout) write to
 adb shell pm grant net.rmlabs.tvlauncher android.permission.WRITE_SECURE_SETTINGS
 ```
 
-Until granted, those two controls show disabled with this command on screen. See
-`tv-admin/screensaver-notes.txt` for the underlying keys and manual adb commands.
+Until granted, those two controls show disabled with this command on screen.
 
 ## Configure wallpapers
 
@@ -142,12 +137,3 @@ both may appear, `url` wins). A bare top-level array of the same entries also
 works. Entries are taken as-is — no extension filtering — so manifests are
 authoritative. Anything that isn't JSON keeps the old HTML href-parsing
 behavior.
-
-## Restore the TV to stock
-
-```sh
-bash tv-admin/restore-defaults.sh [serial]
-```
-
-Re-enables stock packages and settings. The original signed APKs (1.45 GB,
-git-ignored) were pulled separately as a deeper safety net.

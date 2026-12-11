@@ -1,11 +1,11 @@
 # Build intermediates & outputs
-launcher/.build/
+.build/
 *.apk
 *.dex
 *.class
 
-# Third-party jars (fetch with launcher/fetch-deps.sh)
-launcher/libs/
+# Third-party jars (fetch with ./fetch-deps.sh)
+libs/
 
 # Signing keys (never commit)
 *.keystore
