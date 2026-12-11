@@ -45,6 +45,7 @@ jobs:
             echo "ANDROID_HOME=$HOME/android-sdk"
             echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           }
+          export PATH="$HOME/android-sdk/cmdline-tools/latest/bin:$PATH"
           yes | sdkmanager --licenses > /dev/null
           sdkmanager --install \
             "build-tools;34.0.0" \
