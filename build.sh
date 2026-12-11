@@ -38,9 +38,14 @@ fi
 OUT="$HERE/.build/out"
 GEN="$HERE/.build/gen"
 OBJ="$HERE/.build/obj"
-KS="$HERE/.build/debug.keystore"
+# Signing key: override with TRAP_KEYSTORE / TRAP_STORE_PASS / TRAP_KEY_PASS
+# (e.g. in CI) to keep a stable signature across builds; defaults to an
+# auto-generated debug keystore.
+KS="${TRAP_KEYSTORE:-$HERE/.build/debug.keystore}"
+KSTORE_PASS="${TRAP_STORE_PASS:-android}"
+KKEY_PASS="${TRAP_KEY_PASS:-android}"
 rm -rf "$OUT" "$GEN" "$OBJ"
-mkdir -p "$OUT" "$GEN" "$OBJ" "$OUT/flat" "$HERE/.build"
+mkdir -p "$OUT" "$GEN" "$OBJ" "$OUT/flat" "$(dirname "$KS")"
 
 echo "== [1/7] aapt2 compile resources =="
 "$BT/aapt2" compile --dir "$HERE/res" -o "$OUT/flat"
@@ -72,12 +77,15 @@ echo "== [6/7] zipalign =="
 
 echo "== [7/7] sign =="
 if [ ! -f "$KS" ]; then
+    if [ -n "${TRAP_KEYSTORE:-}" ]; then
+        echo "ERROR: TRAP_KEYSTORE set but not found: $KS"; exit 1
+    fi
     echo "   (generating debug keystore)"
-    keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
+    keytool -genkeypair -keystore "$KS" -storepass "$KSTORE_PASS" -keypass "$KKEY_PASS" \
         -alias trap -keyalg RSA -keysize 2048 -validity 10000 \
         -dname "CN=Trap Launcher, O=rmlabs, C=US" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:"$KSTORE_PASS" --key-pass pass:"$KKEY_PASS" \
     --out "$OUT/TrapLauncher.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify "$OUT/TrapLauncher.apk" >/dev/null && echo "   signature OK"
 

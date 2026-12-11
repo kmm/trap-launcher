@@ -60,7 +60,17 @@ adb -s <tv-ip>:5555 install -r -g .build/out/TrapLauncher.apk
 
 > The APK is signed with `.build/debug.keystore` (auto-generated on
 > first build). Keep that keystore to allow in-place `install -r` updates; a
-> different key forces an uninstall/reinstall.
+> different key forces an uninstall/reinstall. `build.sh` also honors
+> `TRAP_KEYSTORE` / `TRAP_STORE_PASS` / `TRAP_KEY_PASS` for a stable
+> signing key.
+
+## CI/CD
+
+GitHub Actions (`.github/workflows/build.yml`) builds the APK on every push
+to `main` and on pull requests, uploading it as a workflow artifact.
+Pushing a `v*` tag also creates a GitHub Release with the APK attached and
+stamps `versionName` from the tag (bump `versionCode` in
+`AndroidManifest.xml` in the commit you tag).
 
 ### Make it the default home (OEM build ignores ROLE_HOME for 3rd-party apps)
 
