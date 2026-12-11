@@ -117,6 +117,32 @@ empty for guest access. When setting an empty path over adb, prefer the
 on-screen form or pass `--es smb_path "/"` — an empty `""` can be mis-parsed by
 the shell.)
 
+### JSON image manifests
+
+The `url` source auto-detects its response. A JSON body is treated as an image
+manifest instead of an HTML directory listing — no config change needed, just
+point the URL at a JSON catalog:
+
+```json
+{
+  "name": "test",
+  "title": "Test gallery",
+  "count": 2,
+  "images": [
+    { "name": "a.jpg", "url": "https://HOST/galleries/test/index/a.jpg",
+      "path": "a.jpg", "width": 1920, "height": 1080 },
+    { "name": "b.jpg", "url": "https://HOST/galleries/test/index/b.jpg",
+      "path": "b.jpg", "width": 1920, "height": 1080 }
+  ]
+}
+```
+
+Each entry needs a `url` (absolute) or a `path` (relative to the manifest URL;
+both may appear, `url` wins). A bare top-level array of the same entries also
+works. Entries are taken as-is — no extension filtering — so manifests are
+authoritative. Anything that isn't JSON keeps the old HTML href-parsing
+behavior.
+
 ## Restore the TV to stock
 
 ```sh
